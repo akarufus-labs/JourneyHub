@@ -1,4 +1,4 @@
-# Journey Tracker
+# JourneyHub
 
 A personal travel planner: journeys made of locations (stops) with dates, activities,
 connections between stops, a map and a timeline. React + Vite on the client,
@@ -33,7 +33,9 @@ There is no default account. On first start the database is empty: open the app,
 switch to "Register" on the login page and create your user — that is the only
 account the instance needs (one person per instance).
 
-Storage: a local SQLite file `data/journeytracker.db` (override with `SQLITE_PATH`).
+Storage: a local SQLite file `data/journeyhub.db` (override with `SQLITE_PATH`; an
+existing `data/journeytracker.db` from before the rename is picked up and renamed
+on first start).
 Login sessions are stored in the same file, so you stay logged in across server
 restarts; the cookie secret is `SESSION_SECRET` or, if unset, one generated on first
 start and kept in the database. `STORAGE=memory` runs without persistence, e.g. for

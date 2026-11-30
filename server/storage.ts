@@ -497,7 +497,7 @@ export class MemStorage implements IStorage {
 
 // Choose which storage implementation to use based on environment:
 // - STORAGE=memory -> in-memory (no persistence)
-// - otherwise      -> local SQLite file (data/journeytracker.db, override with SQLITE_PATH)
+// - otherwise      -> local SQLite file (data/journeyhub.db, override with SQLITE_PATH)
 import { SqliteStorage } from "./sqlite-storage";
 
 export const storage: IStorage = process.env.STORAGE === "memory"

@@ -14,6 +14,18 @@ import {
 } from "@shared/schema";
 import type { IStorage } from "./storage";
 
+// The app was called Journey Tracker before; a database created under the old
+// default name is renamed once (with its WAL/SHM side files) so an existing
+// instance keeps its data after the upgrade.
+function adoptLegacyDatabase(dir: string, file: string) {
+  const legacy = path.join(dir, "journeytracker.db");
+  if (fs.existsSync(file) || !fs.existsSync(legacy)) return;
+  for (const suffix of ["", "-wal", "-shm"]) {
+    if (fs.existsSync(legacy + suffix)) fs.renameSync(legacy + suffix, file + suffix);
+  }
+  console.log(`Renamed ${legacy} to ${file}`);
+}
+
 // File-backed SQLite storage. Row shapes follow the Drizzle schema in shared/;
 // dates are stored as ISO-8601 TEXT, JSON columns as serialized TEXT, and
 // booleans as INTEGER 0/1 (except is_whole_day, which the API models as the
@@ -23,8 +35,12 @@ export class SqliteStorage implements IStorage {
   sessionStore: session.Store;
 
   constructor(dbPath?: string) {
-    const file = dbPath || process.env.SQLITE_PATH || path.join(process.cwd(), "data", "journeytracker.db");
+    const defaultDir = path.join(process.cwd(), "data");
+    const file = dbPath || process.env.SQLITE_PATH || path.join(defaultDir, "journeyhub.db");
     fs.mkdirSync(path.dirname(file), { recursive: true });
+    if (!dbPath && !process.env.SQLITE_PATH) {
+      adoptLegacyDatabase(defaultDir, file);
+    }
 
     this.db = new Database(file);
     this.db.pragma("journal_mode = WAL");

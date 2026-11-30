@@ -7,7 +7,7 @@ import { Toaster } from "@/components/ui/toaster";
 const rootElement = document.getElementById("root");
 if (!rootElement) throw new Error("Root element not found");
 
-document.title = "Journey Tracker";
+document.title = "JourneyHub";
 
 createRoot(rootElement).render(
   <>

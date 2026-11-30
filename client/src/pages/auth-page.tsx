@@ -60,7 +60,7 @@ export default function AuthPage() {
       queryClient.setQueryData(["/api/user"], user);
       toast({
         title: "Login successful",
-        description: "Welcome back to Journey Tracker!",
+        description: "Welcome back to JourneyHub!",
       });
       setLocation("/");
     },
@@ -142,7 +142,7 @@ export default function AuthPage() {
               <MapPin className="h-12 w-12 text-primary" />
             </div>
             <CardTitle className="text-2xl text-center">
-              Journey Tracker
+              JourneyHub
             </CardTitle>
             <CardDescription className="text-center">
               Log in to your account to continue
@@ -272,7 +272,7 @@ export default function AuthPage() {
             </h1>
             <p className="text-lg text-muted-foreground">
               Plan trips, record memories, and share your travel experiences
-              with Journey Tracker. Your personal travel companion for every
+              with JourneyHub. Your personal travel companion for every
               adventure.
             </p>
             <ul className="space-y-2">

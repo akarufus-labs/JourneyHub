@@ -102,7 +102,7 @@ export default function HomePanel({
           </span>
           <span className="min-w-0">
             <span className="block font-heading text-lg font-bold text-slate-900 leading-tight">
-              Journey Tracker
+              JourneyHub
             </span>
             <span className="block text-xs text-muted-foreground">
               Your personal travel companion
