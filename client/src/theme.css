@@ -1,0 +1,55 @@
+/*
+ * App theme (shadcn CSS variables).
+ *
+ * Generated once from the former theme.json
+ *   { variant: "vibrant", primary: "hsl(201.45, 75.59%, 61.09%)", appearance: "light", radius: 0.75 }
+ * by the Vite theme plugin the project used back then and checked in as plain
+ * CSS so the app no longer depends on it. These rules are intentionally NOT inside a
+ * cascade @layer: unlayered rules beat the @layer base defaults in index.css,
+ * which is exactly how the plugin's injected <style> used to win.
+ */
+:root {
+  --background: 202 87% 72%;
+  --foreground: 203 100% 7%;
+  --muted: 197 95% 48%;
+  --muted-foreground: 203 100% 7%;
+  --popover: 204 100% 97%;
+  --popover-foreground: 203 100% 7%;
+  --card: 204 100% 97%;
+  --card-foreground: 203 100% 7%;
+  --border: 197 95% 48%;
+  --input: 197 95% 48%;
+  --primary: 196 100% 45%;
+  --primary-foreground: 204 100% 99%;
+  --secondary: 203 100% 79%;
+  --secondary-foreground: 203 100% 7%;
+  --accent: 203 100% 79%;
+  --accent-foreground: 203 100% 7%;
+  --destructive: 0 84.2% 60.2%;
+  --destructive-foreground: 60 9.1% 97.8%;
+  --ring: 196 100% 45%;
+  --radius: 0.75rem;
+}
+
+.dark {
+  --background: 227 100% 1%;
+  --foreground: 203 100% 93%;
+  --muted: 197 100% 20%;
+  --muted-foreground: 203 100% 93%;
+  --popover: 203 100% 7%;
+  --popover-foreground: 203 100% 93%;
+  --card: 203 100% 7%;
+  --card-foreground: 203 100% 93%;
+  --border: 197 100% 20%;
+  --input: 197 100% 20%;
+  --primary: 197 100% 36%;
+  --primary-foreground: 204 91% 98%;
+  --secondary: 197 100% 20%;
+  --secondary-foreground: 203 100% 93%;
+  --accent: 197 100% 20%;
+  --accent-foreground: 203 100% 93%;
+  --destructive: 0 62.8% 30.6%;
+  --destructive-foreground: 0 0% 98%;
+  --ring: 197 100% 36%;
+  --radius: 0.75rem;
+}

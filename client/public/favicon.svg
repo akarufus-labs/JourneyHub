@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Journey Tracker: compass rose in the app's primary blue -->
+  <circle cx="32" cy="32" r="30" fill="#0b1f2a"/>
+  <g fill="none" stroke="#00a5e6" stroke-width="3" stroke-linecap="round">
+    <circle cx="32" cy="32" r="22"/>
+    <path d="M32 4v6M32 54v6M4 32h6M54 32h6"/>
+  </g>
+  <path d="M32 12l5 17-5 3-5-3z" fill="#5dd0ff"/>
+  <path d="M32 52l-5-17 5-3 5 3z" fill="#00a5e6"/>
+  <path d="M12 32l17-5 3 5-3 5z" fill="#00a5e6"/>
+  <path d="M52 32l-17 5-3-5 3-5z" fill="#5dd0ff"/>
+  <circle cx="32" cy="32" r="4.5" fill="#0b1f2a" stroke="#5dd0ff" stroke-width="2.5"/>
+</svg>

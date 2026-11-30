@@ -1,0 +1,461 @@
+import { useState, useEffect } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { useMutation } from "@tanstack/react-query";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
+import { X, Image, MapPin, Download } from "lucide-react";
+import { extractLocationDataFromMapsUrl } from "@/lib/google-maps-utils";
+import { normalizeCoordinates } from "@/lib/utils";
+import { 
+  Dialog, 
+  DialogContent, 
+  DialogHeader, 
+  DialogTitle,
+  DialogFooter
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { DatePicker } from "@/components/ui/date-picker";
+import { Location } from "@shared/schema";
+
+const locationSchema = z.object({
+  title: z.string().min(2, "Title must be at least 2 characters"),
+  description: z.string().optional(),
+  imageUrl: z.string().optional(),
+  startDate: z.date({
+    error: "Start date is required",
+  }),
+  endDate: z.date({
+    error: "End date is required",
+  }),
+  coordinates: z.object({
+    lat: z.number().optional(),
+    lng: z.number().optional(),
+  }).optional().nullable(),
+  googleMapsUrl: z.string().optional(),
+  status: z.string().default("planned"),
+  notes: z.any().optional(),
+  order: z.number().optional(), // This field will be set on the server
+  journeyId: z.number().optional(), // This field will be set on the server
+});
+
+type LocationFormValues = z.infer<typeof locationSchema>;
+
+interface EditLocationModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  location: Location;
+}
+
+export default function EditLocationModal({ isOpen, onClose, location }: EditLocationModalProps) {
+  const { toast } = useToast();
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isExtractingData, setIsExtractingData] = useState(false);
+  
+  const form = useForm<z.input<typeof locationSchema>, unknown, LocationFormValues>({
+    resolver: zodResolver(locationSchema),
+    defaultValues: {
+      title: location.title,
+      description: location.description || "",
+      imageUrl: location.imageUrl || "",
+      startDate: new Date(location.startDate),
+      endDate: new Date(location.endDate),
+      coordinates: location.coordinates || { lat: undefined, lng: undefined },
+      googleMapsUrl: location.googleMapsUrl || "",
+      status: location.status,
+      notes: location.notes || [],
+    },
+  });
+
+  // Update form when location changes
+  useEffect(() => {
+    if (location) {
+      form.reset({
+        title: location.title,
+        description: location.description || "",
+        imageUrl: location.imageUrl || "",
+        startDate: new Date(location.startDate),
+        endDate: new Date(location.endDate),
+        coordinates: location.coordinates || { lat: undefined, lng: undefined },
+        googleMapsUrl: location.googleMapsUrl || "",
+        status: location.status,
+        notes: location.notes || [],
+      });
+    }
+  }, [location, form]);
+
+  const updateLocationMutation = useMutation({
+    mutationFn: async (data: LocationFormValues) => {
+      // Ensure we're sending data in the correct format
+      const locationData = {
+        ...data,
+        coordinates: normalizeCoordinates(data.coordinates),
+        // Convert dates to ISO strings
+        startDate: data.startDate.toISOString(),
+        endDate: data.endDate.toISOString()
+      };
+      
+      const response = await apiRequest(`/api/locations/${location.id}`, {
+        method: "PATCH",
+        body: JSON.stringify(locationData)
+      });
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/journeys/${location.journeyId}/locations`] });
+      queryClient.invalidateQueries({ queryKey: [`/api/locations/${location.id}`] });
+      toast({
+        title: "Location updated",
+        description: "Your location has been successfully updated.",
+      });
+      onClose();
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: `Failed to update location: ${error.message}`,
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleClose = () => {
+    if (!isSubmitting && !isExtractingData) {
+      onClose();
+    }
+  };
+
+  const handleExtractFromMapsUrl = async () => {
+    const googleMapsUrl = form.getValues("googleMapsUrl");
+    
+    if (!googleMapsUrl) {
+      toast({
+        title: "No Google Maps URL",
+        description: "Please enter a Google Maps URL first",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    setIsExtractingData(true);
+    
+    try {
+      const currentImageUrl = form.getValues("imageUrl");
+      const locationData = await extractLocationDataFromMapsUrl(googleMapsUrl);
+      
+      if (locationData) {
+        // Ask user if they want to overwrite existing data
+        const shouldOverwrite = window.confirm(
+          "This will overwrite existing location data with information from Google Maps. Continue?"
+        );
+        
+        if (shouldOverwrite) {
+          // Update form with extracted data
+          if (locationData.coordinates) {
+            form.setValue("coordinates", locationData.coordinates);
+          }
+          
+          if (locationData.title) {
+            form.setValue("title", locationData.title);
+          }
+          
+          if (locationData.description) {
+            form.setValue("description", locationData.description);
+          }
+          
+          if (locationData.imageUrl && !currentImageUrl) {
+            form.setValue("imageUrl", locationData.imageUrl);
+          }
+
+          toast({
+            title: "Location data extracted",
+            description: "Successfully extracted location information from Google Maps URL"
+          });
+        }
+      } else {
+        toast({
+          title: "Could not extract data",
+          description: "Unable to extract location data from the provided URL",
+          variant: "destructive"
+        });
+      }
+    } catch (error) {
+      console.error("Error extracting location data:", error);
+      toast({
+        title: "Error",
+        description: "Failed to extract location data",
+        variant: "destructive"
+      });
+    } finally {
+      setIsExtractingData(false);
+    }
+  };
+
+  const onSubmit = async (data: LocationFormValues) => {
+    setIsSubmitting(true);
+    try {
+      await updateLocationMutation.mutateAsync(data);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // Helper function to format coordinates
+  const formatCoordinates = (lat?: number, lng?: number) => {
+    if (lat === undefined || lng === undefined) return "Not set";
+    return `${lat.toFixed(4)}° ${lat >= 0 ? 'N' : 'S'}, ${lng.toFixed(4)}° ${lng >= 0 ? 'E' : 'W'}`;
+  };
+
+  return (
+    <Dialog open={isOpen} onOpenChange={handleClose}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="text-xl font-bold">Edit Location</DialogTitle>
+        </DialogHeader>
+        
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
+            <Tabs defaultValue="general" className="w-full">
+              <TabsList className="grid w-full grid-cols-2">
+                <TabsTrigger value="general">General Info</TabsTrigger>
+                <TabsTrigger value="map">Map Info</TabsTrigger>
+              </TabsList>
+              
+              <TabsContent value="general" className="space-y-4 mt-4">
+                <FormField
+                  control={form.control}
+                  name="title"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Location Name</FormLabel>
+                      <FormControl>
+                        <Input 
+                          placeholder="e.g., Eiffel Tower" 
+                          {...field} 
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <FormItem className="flex flex-col space-y-1.5">
+                    <FormLabel>Start Date</FormLabel>
+                    <DatePicker
+                      date={form.watch("startDate")}
+                      onDateChange={(date) => {
+                        if (date) form.setValue("startDate", date);
+                      }}
+                      placeholder="Select start date"
+                    />
+                    {form.formState.errors.startDate && (
+                      <FormMessage>
+                        {form.formState.errors.startDate.message}
+                      </FormMessage>
+                    )}
+                  </FormItem>
+                  <FormItem className="flex flex-col space-y-1.5">
+                    <FormLabel>End Date</FormLabel>
+                    <DatePicker
+                      date={form.watch("endDate")}
+                      onDateChange={(date) => {
+                        if (date) form.setValue("endDate", date);
+                      }}
+                      placeholder="Select end date"
+                    />
+                    {form.formState.errors.endDate && (
+                      <FormMessage>
+                        {form.formState.errors.endDate.message}
+                      </FormMessage>
+                    )}
+                  </FormItem>
+                </div>
+                
+                <FormField
+                  control={form.control}
+                  name="description"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Description (Optional)</FormLabel>
+                      <FormControl>
+                        <Textarea 
+                          placeholder="Add some details about this location..."
+                          className="resize-none"
+                          {...field}
+                          value={field.value || ""}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                
+                <FormField
+                  control={form.control}
+                  name="status"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Status</FormLabel>
+                      <FormControl>
+                        <select 
+                          className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                          {...field}
+                        >
+                          <option value="planned">Planned</option>
+                          <option value="booked">Booked</option>
+                          <option value="visited">Visited</option>
+                        </select>
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                
+                <FormField
+                  control={form.control}
+                  name="imageUrl"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Image URL (Optional)</FormLabel>
+                      <FormControl>
+                        <Input 
+                          placeholder="https://example.com/image.jpg" 
+                          {...field} 
+                          value={field.value || ""}
+                        />
+                      </FormControl>
+                      <div className="flex justify-between items-center mt-2">
+                        <div className="text-sm flex items-center">
+                          <Image className="text-muted-foreground h-4 w-4 mr-1" />
+                          <span className="text-muted-foreground">Add image URL or upload</span>
+                        </div>
+                        <div>
+                          <Button type="button" variant="outline" size="sm" className="text-primary">
+                            Enter URL
+                          </Button>
+                        </div>
+                      </div>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </TabsContent>
+
+              <TabsContent value="map" className="space-y-4 mt-4">
+                <FormField
+                  control={form.control}
+                  name="coordinates"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Coordinates (Optional)</FormLabel>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <Input 
+                          type="number" 
+                          placeholder="Latitude" 
+                          value={field.value?.lat || ""}
+                          onChange={(e) => {
+                            const value = e.target.value ? parseFloat(e.target.value) : undefined;
+                            field.onChange({ ...field.value, lat: value });
+                          }}
+                        />
+                        <Input 
+                          type="number" 
+                          placeholder="Longitude" 
+                          value={field.value?.lng || ""}
+                          onChange={(e) => {
+                            const value = e.target.value ? parseFloat(e.target.value) : undefined;
+                            field.onChange({ ...field.value, lng: value });
+                          }}
+                        />
+                      </div>
+                      <div className="flex items-center mt-2 text-sm">
+                        <MapPin className="text-primary h-4 w-4 mr-1" />
+                        <span>
+                          {formatCoordinates(field.value?.lat, field.value?.lng)}
+                        </span>
+                      </div>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                
+                <FormField
+                  control={form.control}
+                  name="googleMapsUrl"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Google Maps Link (Optional)</FormLabel>
+                      <div className="flex gap-2">
+                        <FormControl>
+                          <Input 
+                            placeholder="https://maps.app.goo.gl/your-location-link" 
+                            {...field} 
+                            value={field.value || ""}
+                          />
+                        </FormControl>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={handleExtractFromMapsUrl}
+                          disabled={isExtractingData || !field.value}
+                          className="flex-shrink-0"
+                        >
+                          {isExtractingData ? (
+                            <>
+                              <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-primary mr-2" />
+                              Extracting...
+                            </>
+                          ) : (
+                            <>
+                              <Download className="h-4 w-4 mr-2" />
+                              Extract
+                            </>
+                          )}
+                        </Button>
+                      </div>
+                      <div className="text-xs text-gray-500 mt-1">
+                        Paste a Google Maps link and click "Extract" to auto-fill location details
+                      </div>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </TabsContent>
+            </Tabs>
+            
+            <DialogFooter className="pt-4">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleClose}
+                disabled={isSubmitting || isExtractingData}
+              >
+                Cancel
+              </Button>
+              <Button 
+                type="submit" 
+                disabled={isSubmitting || isExtractingData}
+              >
+                {isSubmitting ? "Saving..." : "Save Changes"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </Form>
+      </DialogContent>
+    </Dialog>
+  );
+}

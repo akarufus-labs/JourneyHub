@@ -1,0 +1,20 @@
+node_modules
+dist
+.env
+.env.*
+!.env.example
+.DS_Store
+server/public
+vite.config.ts.*
+*.tar.gz
+data/
+*.db
+*.db-shm
+*.db-wal
+
+# editor / agent files
+*.log
+*.tsbuildinfo
+.vscode/
+.idea/
+.claude/
