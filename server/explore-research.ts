@@ -26,6 +26,11 @@ export interface ExploreProviderStatus {
   // One line for logs and the "not configured" API error: what is set up, or
   // what is missing and how to fix it.
   detail: string;
+  // Why it is not configured, when the app can do something about it:
+  //   "not_logged_in"  Claude Code is installed but has no login — the page
+  //                    offers the in-app "Connect Claude" flow
+  //   "cli_missing"    the Claude Code CLI could not be found
+  reason?: "not_logged_in" | "cli_missing";
 }
 
 export interface ResearchProvider {

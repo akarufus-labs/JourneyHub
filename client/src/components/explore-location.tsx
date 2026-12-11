@@ -24,6 +24,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { apiRequest } from "@/lib/queryClient";
+import ConnectClaudeDialog from "@/components/connect-claude-dialog";
 import { useToast } from "@/hooks/use-toast";
 import {
   exploreCategories,
@@ -58,10 +59,17 @@ function mapsUrlFor(activity: ExploredActivity): string {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }
 
+class ClaudeLoginRequired extends Error {
+  constructor() {
+    super("Claude is not connected yet");
+  }
+}
+
 export default function ExploreLocation({ locationId }: ExploreLocationProps) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [detail, setDetail] = useState<ExploredActivity | null>(null);
+  const [connectOpen, setConnectOpen] = useState(false);
 
   const exploreUrl = `/api/locations/${locationId}/explore/activities`;
   const jobQueryKey = [exploreUrl];
@@ -87,7 +95,14 @@ export default function ExploreLocation({ locationId }: ExploreLocationProps) {
 
   const startMutation = useMutation({
     mutationFn: async () => {
-      const response = await apiRequest(exploreUrl, { method: "POST" });
+      const response = await fetch(exploreUrl, { method: "POST", credentials: "include" });
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        // Claude Code is installed but not signed in: offer the in-app
+        // login instead of an error
+        if (body?.code === "claude_not_logged_in") throw new ClaudeLoginRequired();
+        throw new Error(body?.message || `${response.status} ${response.statusText}`);
+      }
       return response.json() as Promise<ExplorationJob>;
     },
     onSuccess: async (startedJob) => {
@@ -97,6 +112,10 @@ export default function ExploreLocation({ locationId }: ExploreLocationProps) {
       queryClient.setQueryData(jobQueryKey, startedJob);
     },
     onError: (error: Error) => {
+      if (error instanceof ClaudeLoginRequired) {
+        setConnectOpen(true);
+        return;
+      }
       toast({
         title: "Could not start exploration",
         description: error.message,
@@ -146,6 +165,17 @@ export default function ExploreLocation({ locationId }: ExploreLocationProps) {
   const allFailed =
     job?.status === "failed" && categoriesWithResults.length === 0;
 
+  const connectDialog = (
+    <ConnectClaudeDialog
+      open={connectOpen}
+      onOpenChange={setConnectOpen}
+      onConnected={() => {
+        setConnectOpen(false);
+        startMutation.mutate();
+      }}
+    />
+  );
+
   // Initial fetch in flight — don't flash the idle screen (its enabled button
   // would let a click silently discard an existing job on the server).
   // isLoading, not isPending: a disabled query (no locationId) is permanently
@@ -164,6 +194,7 @@ export default function ExploreLocation({ locationId }: ExploreLocationProps) {
   if (!job) {
     return (
       <div className="bg-white rounded-xl border shadow-sm p-8 h-full flex flex-col justify-center items-center text-center overflow-y-auto">
+        {connectDialog}
         {jobLost && (
           <div className="border border-amber-300 bg-amber-50 text-amber-800 rounded-lg px-4 py-3 text-sm mb-6 max-w-md">
             Your previous exploration was interrupted on the server and its
@@ -228,6 +259,7 @@ export default function ExploreLocation({ locationId }: ExploreLocationProps) {
   // ------------------------------------------------------------------
   return (
     <div className="bg-white rounded-xl border shadow-sm p-6 h-full overflow-y-auto">
+      {connectDialog}
       <div className="flex items-center justify-between mb-4">
         <h3 className="text-xl font-semibold text-gray-700 flex items-center">
           <Sparkles className="h-5 w-5 text-primary mr-2" />

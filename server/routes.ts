@@ -18,6 +18,7 @@ import {
   markActivitySelected,
   startExploration,
 } from "./activity-explorer";
+import { ClaudeLoginError, cancelLogin, startLogin, submitCode } from "./claude-login";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Set up authentication
@@ -713,6 +714,72 @@ export async function registerRoutes(app: Express): Promise<Server> {
     return location;
   };
 
+  // ---------------------------------------------------------------------
+  // Explorer setup: status and the in-app Claude Code login
+  // GET    /api/explore/status                        provider + readiness
+  // POST   /api/explore/claude-login                  start, returns the sign-in URL
+  // POST   /api/explore/claude-login/:sessionId/code  submit the code, verify, store
+  // DELETE /api/explore/claude-login/:sessionId       cancel
+  // The OAuth token stays on the server; responses never include it.
+  // ---------------------------------------------------------------------
+
+  app.get("/api/explore/status", isAuthenticated, async (_req: Request, res: Response) => {
+    try {
+      const status = await getExplorerStatus();
+      res.json({
+        ...status,
+        canConnectClaude: status.provider === "claude-code" && status.reason === "not_logged_in",
+      });
+    } catch (error) {
+      console.error("Error checking the explorer status:", error);
+      res.status(500).json({ message: "Failed to check the AI exploration setup" });
+    }
+  });
+
+  const sendLoginError = (res: Response, error: unknown, fallback: string) => {
+    if (error instanceof ClaudeLoginError) {
+      return res.status(error.status).json({ message: error.message });
+    }
+    console.error(`${fallback}:`, (error as any)?.message ?? error);
+    res.status(500).json({ message: fallback });
+  };
+
+  app.post("/api/explore/claude-login", isAuthenticated, async (_req: Request, res: Response) => {
+    try {
+      // Only offered while Claude Code is the provider and has no working
+      // login — a connected setup can't be replaced from the browser.
+      const status = await getExplorerStatus();
+      if (status.configured) {
+        return res.status(409).json({ message: "AI exploration is already set up — Claude is connected." });
+      }
+      if (status.provider !== "claude-code") {
+        return res.status(409).json({ message: status.detail });
+      }
+      if (status.reason === "cli_missing") {
+        return res.status(503).json({ message: status.detail });
+      }
+      res.json(await startLogin());
+    } catch (error) {
+      sendLoginError(res, error, "Failed to start the Claude login");
+    }
+  });
+
+  app.post("/api/explore/claude-login/:sessionId/code", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const code = typeof req.body?.code === "string" ? req.body.code : "";
+      await submitCode(req.params.sessionId, code);
+      const status = await getExplorerStatus();
+      res.json({ connected: status.configured, detail: status.detail });
+    } catch (error) {
+      sendLoginError(res, error, "Failed to complete the Claude login");
+    }
+  });
+
+  app.delete("/api/explore/claude-login/:sessionId", isAuthenticated, (req: Request, res: Response) => {
+    cancelLogin(req.params.sessionId);
+    res.status(204).end();
+  });
+
   app.post("/api/locations/:locationId/explore/activities", isAuthenticated, async (req: Request, res: Response) => {
     try {
       const location = await resolveExploreLocation(req, res, "write");
@@ -722,6 +789,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!explorer.configured) {
         return res.status(503).json({
           message: `AI exploration is not configured. ${explorer.detail}`,
+          // Lets the page offer the in-app "Connect Claude" flow instead
+          ...(explorer.reason ? { code: `claude_${explorer.reason}` } : {}),
         });
       }
 

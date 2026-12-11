@@ -66,7 +66,15 @@ Unset, it picks `api` when `ANTHROPIC_API_KEY` is set and `claude-code` otherwis
 For `claude-code`: install [Claude Code](https://code.claude.com/docs), run `claude`
 once and log in with `/login` (or set `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token`
 for a long-lived token), then start the server. The server checks `claude auth status`
-on startup and logs which provider is active. `ANTHROPIC_API_KEY` is deliberately not
+on startup and logs which provider is active.
+
+If Claude Code is installed but not logged in, **Explore activities** opens a
+*Connect Claude* dialog instead of an error: the server runs `claude setup-token` under
+a pseudo-terminal (needs the `script` utility, present on Linux and macOS), shows its
+sign-in link, takes the code you paste back, verifies the token with a tiny test request
+and stores it as `CLAUDE_CODE_OAUTH_TOKEN` in `.env` (mode 600) so it survives restarts.
+The token is never logged or sent to the browser. A `CLAUDE_CODE_OAUTH_TOKEN` set in the
+real environment still wins over `.env`. `ANTHROPIC_API_KEY` is deliberately not
 passed to the CLI, so both can be configured at the same time and you switch with the
 one variable. Note that Anthropic allows subscription use for your own tools, not for
 offering the feature to other people — run it for yourself.

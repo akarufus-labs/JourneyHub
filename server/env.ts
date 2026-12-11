@@ -10,7 +10,7 @@ import { fileURLToPath } from "url";
 // import.meta.url instead. This module lives in server/ (dev) or is bundled
 // into dist/ (prod); either way the project root is one level up.
 const moduleDir = path.dirname(fileURLToPath(import.meta.url));
-const envPath = path.resolve(moduleDir, "..", ".env");
+export const envPath = path.resolve(moduleDir, "..", ".env");
 
 try {
   const content = fs.readFileSync(envPath, "utf-8");
