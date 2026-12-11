@@ -33,6 +33,7 @@ const DEFAULT_CONCURRENCY = 4;
 // Wall-clock cap per category, then the process is killed and the category fails
 const RESEARCH_TIMEOUT_MS = 10 * 60_000;
 const STATUS_TIMEOUT_MS = 20_000;
+const VERIFY_TIMEOUT_MS = 90_000;
 // Every tool call is a turn; generous headroom above the search/fetch budget
 // in the prompt so the agent stops by itself instead of being cut off.
 const MAX_TURNS = 30;
@@ -57,11 +58,11 @@ const SESSION_MARKER_VARS = new Set([
   "CLAUDE_EFFORT",
 ]);
 
-function cliExecutable(): string {
+export function cliExecutable(): string {
   return process.env.CLAUDE_CODE_PATH?.trim() || "claude";
 }
 
-function childEnv(): NodeJS.ProcessEnv {
+export function childEnv(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (value === undefined) continue;
@@ -83,10 +84,17 @@ interface CliRun {
   timedOut: boolean;
 }
 
-function runCli(args: string[], stdin: string | null, timeoutMs: number): Promise<CliRun> {
+export const CLI_MISSING_MESSAGE_PREFIX = "Claude Code CLI not found";
+
+function runCli(
+  args: string[],
+  stdin: string | null,
+  timeoutMs: number,
+  extraEnv: NodeJS.ProcessEnv = {},
+): Promise<CliRun> {
   return new Promise((resolve, reject) => {
     const child = spawn(cliExecutable(), args, {
-      env: childEnv(),
+      env: { ...childEnv(), ...extraEnv },
       // A neutral working directory: the research has nothing to do with the
       // project checkout (and must not pick up its CLAUDE.md or settings)
       cwd: os.tmpdir(),
@@ -121,7 +129,7 @@ function runCli(args: string[], stdin: string | null, timeoutMs: number): Promis
       if (error.code === "ENOENT") {
         reject(
           new Error(
-            `Claude Code CLI not found (looked for "${cliExecutable()}" — install Claude Code or set CLAUDE_CODE_PATH)`,
+            `${CLI_MISSING_MESSAGE_PREFIX} (looked for "${cliExecutable()}" — install Claude Code or set CLAUDE_CODE_PATH)`,
           ),
         );
       } else {
@@ -271,17 +279,25 @@ let cachedStatus: { value: ExploreProviderStatus; checkedAt: number } | null = n
 let statusInFlight: Promise<ExploreProviderStatus> | null = null;
 
 async function probeStatus(): Promise<ExploreProviderStatus> {
-  const unconfigured = (detail: string): ExploreProviderStatus => ({
+  const unconfigured = (
+    detail: string,
+    reason?: ExploreProviderStatus["reason"],
+  ): ExploreProviderStatus => ({
     provider: "claude-code",
     configured: false,
     detail,
+    ...(reason ? { reason } : {}),
   });
 
   let run: CliRun;
   try {
     run = await runCli(["auth", "status", "--json"], null, STATUS_TIMEOUT_MS);
   } catch (error: any) {
-    return unconfigured(error?.message ?? "Claude Code CLI could not be started");
+    const message: string = error?.message ?? "Claude Code CLI could not be started";
+    return unconfigured(
+      message,
+      message.startsWith(CLI_MISSING_MESSAGE_PREFIX) ? "cli_missing" : undefined,
+    );
   }
   if (run.timedOut) {
     return unconfigured("Claude Code CLI did not respond to `claude auth status`");
@@ -301,6 +317,7 @@ async function probeStatus(): Promise<ExploreProviderStatus> {
   if (!auth.loggedIn) {
     return unconfigured(
       "Claude Code is installed but not logged in — run `claude` and use /login (or set CLAUDE_CODE_OAUTH_TOKEN from `claude setup-token`)",
+      "not_logged_in",
     );
   }
 
@@ -335,6 +352,49 @@ async function status(): Promise<ExploreProviderStatus> {
       });
   }
   return statusInFlight;
+}
+
+// Forget the cached status so the next check probes the CLI again (after the
+// in-app login stored a new token).
+export function resetClaudeCodeStatus(): void {
+  cachedStatus = null;
+}
+
+// Cheap end-to-end check that a long-lived OAuth token (from
+// `claude setup-token`) actually works: one tiny tool-less prompt on a small
+// model. Resolves on success, rejects with a user-facing message otherwise.
+// The token only ever travels through the child's environment.
+export async function verifyClaudeCodeToken(token: string): Promise<void> {
+  const run = await runCli(
+    [
+      "-p",
+      "--output-format", "json",
+      "--model", "haiku",
+      "--tools", "",
+      "--max-turns", "1",
+      "--safe-mode",
+      "--setting-sources", "",
+      "--strict-mcp-config",
+      "--no-session-persistence",
+    ],
+    "Reply with the single word OK.",
+    VERIFY_TIMEOUT_MS,
+    { CLAUDE_CODE_OAUTH_TOKEN: token },
+  );
+  if (run.timedOut) {
+    throw new Error("Claude did not answer the test request in time — please try again");
+  }
+  const result = parseCliResult(run.stdout);
+  if (!result) {
+    const reason = tail(run.stderr) || tail(run.stdout) || `exit code ${run.exitCode ?? run.signal}`;
+    throw new Error(`The test request to Claude failed: ${reason}`);
+  }
+  if (result.is_error || result.subtype !== "success") {
+    if (result.api_error_status === 401) {
+      throw new Error("Claude rejected the new login (401) — please connect again");
+    }
+    throw new Error(`The test request to Claude failed: ${describeFailure(result)}`);
+  }
 }
 
 export const claudeCodeProvider: ResearchProvider = {

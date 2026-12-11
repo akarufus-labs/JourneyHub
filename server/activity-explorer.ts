@@ -34,7 +34,7 @@ const PROVIDERS: Record<ExploreProviderName, ResearchProvider> = {
 
 let warnedAboutProviderSetting = false;
 
-function resolveProviderName(): { name: ExploreProviderName; explicit: boolean } {
+export function resolveProviderName(): { name: ExploreProviderName; explicit: boolean } {
   const raw = (process.env.EXPLORE_PROVIDER ?? "").trim().toLowerCase();
   if (raw === "api" || raw === "claude-code") {
     return { name: raw, explicit: true };
