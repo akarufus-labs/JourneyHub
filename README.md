@@ -1,5 +1,7 @@
 # JourneyHub
 
+[![Play it on VibeSplash](https://vibesplash.io/badge.svg)](https://vibesplash.io/app/akarufus-labs/JourneyHub)
+
 A personal travel planner: journeys made of locations (stops) with dates, activities,
 connections between stops, a map and a timeline. React + Vite on the client,
 Express on the server, SQLite for storage.
