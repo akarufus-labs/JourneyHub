@@ -96,17 +96,17 @@ export default function HomePanel({
     <aside className="sticky top-0 z-30 flex h-screen w-80 xl:w-96 shrink-0 flex-col border-r border-gray-200 bg-muted/50">
       {/* App header */}
       <div className="shrink-0 border-b border-gray-200 px-5 py-5">
-        <Link href="/" className="flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10">
-            <MapPin className="h-6 w-6 text-primary" />
-          </span>
-          <span className="min-w-0">
-            <span className="block font-heading text-lg font-bold text-slate-900 leading-tight">
+        <Link href="/" className="block">
+          <span className="flex items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10">
+              <MapPin className="h-6 w-6 text-primary" />
+            </span>
+            <span className="min-w-0 truncate font-heading text-lg font-bold text-slate-900 leading-tight">
               JourneyHub
             </span>
-            <span className="block text-xs text-muted-foreground">
-              Your personal travel companion
-            </span>
+          </span>
+          <span className="mt-2 block text-xs text-muted-foreground">
+            Your personal travel companion
           </span>
         </Link>
         <Button onClick={onCreateJourney} className="mt-4 w-full rounded-full">
